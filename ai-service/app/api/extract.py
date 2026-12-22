@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
 from urllib.parse import urlparse
 import tempfile
@@ -8,6 +8,7 @@ import requests
 from app.extractors.pdf import extract_pdf
 from app.schemas.extraction import ExtractionResult, ProcessRequest, ProcessResponse
 from app.core.config import SERVER_URL, AI_SERVICE_SECRET
+from app.core.security import require_service_secret
 
 router = APIRouter()
 
@@ -20,12 +21,6 @@ def validate_file_url(url: str) -> str:
     if parsed.scheme != "https" or parsed.hostname not in ALLOWED_UPLOAD_HOSTS:
         raise HTTPException(status_code=400, detail="Invalid file URL host")
     return url
-
-
-def require_service_secret(x_service_secret: str | None):
-    """Reject requests not coming from our Express server."""
-    if not AI_SERVICE_SECRET or x_service_secret != AI_SERVICE_SECRET:
-        raise HTTPException(status_code=401, detail="Invalid service credentials")
 
 
 class ExtractRequest(BaseModel):
@@ -47,14 +42,9 @@ def report_status(resource_id: str, payload: dict):
     ).raise_for_status()
 
 
-@router.post("/extract", response_model=ExtractionResult)
-def extract_pdf_endpoint(
-    request: ExtractRequest,
-    x_service_secret: str | None = Header(default=None),
-):
+@router.post("/extract", response_model=ExtractionResult, dependencies=[Depends(require_service_secret)])
+def extract_pdf_endpoint(request: ExtractRequest):
     """Download a file from Cloudinary and extract text with page numbers."""
-    require_service_secret(x_service_secret)
-
     response = requests.get(request.fileUrl, timeout=30)
     response.raise_for_status()
 
@@ -70,13 +60,9 @@ def extract_pdf_endpoint(
         os.unlink(tmp_path)
 
 
-@router.post("/process", response_model=ProcessResponse)
-def process_resource(
-    request: ProcessRequest,
-    x_service_secret: str | None = Header(default=None),
-):
+@router.post("/process", response_model=ProcessResponse, dependencies=[Depends(require_service_secret)])
+def process_resource(request: ProcessRequest):
     """Process a resource: download, extract, update server status."""
-    require_service_secret(x_service_secret)
     validate_file_url(request.fileUrl)
 
     try:

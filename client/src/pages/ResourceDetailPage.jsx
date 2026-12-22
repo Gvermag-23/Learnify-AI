@@ -1,6 +1,7 @@
 ﻿import { Link, useNavigate, useParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import api from "../api/axios"
+import StudyTools from "../features/ai/StudyTools"
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1"
 
@@ -105,6 +106,8 @@ export default function ResourceDetailPage() {
           )}
         </div>
       </div>
+
+      {resource.status === "ready" && <StudyTools resourceId={resource._id} />}
     </div>
   )
 }
