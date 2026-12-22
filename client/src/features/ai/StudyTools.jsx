@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import api from "../../api/axios"
 import TTSControls from "../../components/common/TTSControls"
+import AdaptiveRevision from "../../components/ai/AdaptiveRevision"
 
 const TABS = [
   { id: "summary", label: "Summary" },
@@ -33,6 +34,7 @@ export default function StudyTools({ resourceId }) {
   const [selectedQuizId, setSelectedQuizId] = useState(null)
   const [userAnswers, setUserAnswers] = useState({})
   const [timeElapsed, setTimeElapsed] = useState(0)
+  const [weakTopics, setWeakTopics] = useState([])
 
   const contentQuery = useQuery({
     queryKey: ["generated", resourceId, tab],
@@ -86,6 +88,16 @@ export default function StudyTools({ resourceId }) {
     enabled: Boolean(selectedQuizId),
     queryFn: async () =>
       (await api.get(`/quizzes/${selectedQuizId}/attempts`)).data.attempts,
+  })
+
+  // Adaptive revision query
+  const adaptiveQuery = useQuery({
+    queryKey: ["adaptive-revision", resourceId],
+    enabled: Boolean(resourceId) && quizMode === "review",
+    queryFn: async () => (await api.get(`/ai/resources/${resourceId}/adaptive-revision`)).data,
+    onSuccess: (data) => {
+      if (data.weakTopics) setWeakTopics(data.weakTopics)
+    },
   })
 
   // Submit quiz attempt mutation
@@ -644,6 +656,13 @@ export default function StudyTools({ resourceId }) {
                         </div>
                       )
                     })()}
+                  </div>
+                )}
+
+                {/* Adaptive Revision Recommendations */}
+                {adaptiveQuery.data && (
+                  <div className="border-t pt-4">
+                    <AdaptiveRevision resourceId={resourceId} weakTopics={weakTopics} />
                   </div>
                 )}
               </div>

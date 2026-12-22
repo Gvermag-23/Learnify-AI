@@ -286,3 +286,176 @@ export async function getQuizAttempt(req, res, next) {
     next(err);
   }
 }
+
+/** GET /ai/resources/:id/adaptive-revision */
+export async function getAdaptiveRevision(req, res, next) {
+  try {
+    const { id } = req.params;
+    const userId = req.user.userId;
+
+    const resource = await Resource.findOne({ _id: id, userId });
+    if (!resource) {
+      throw new ApiError(404, "Resource not found");
+    }
+
+    // Get all quiz attempts for this resource
+    const quizzes = await Quiz.find({ userId, resourceId: id }).select("_id");
+    const quizIds = quizzes.map((q) => q._id);
+
+    const attempts = await QuizAttempt.find({ userId, quizId: { $in: quizIds } })
+      .sort({ createdAt: -1 })
+      .limit(20);
+
+    if (attempts.length === 0) {
+      return res.json({
+        success: true,
+        recommendations: [],
+        message: "No quiz attempts yet. Take a quiz to get personalized recommendations.",
+      });
+    }
+
+    // Analyze incorrect answers across attempts
+    const topicPerformance = {};
+    const allIncorrectQuestions = [];
+
+    attempts.forEach((attempt) => {
+      attempt.answers.forEach((answer) => {
+        if (!answer.isCorrect) {
+          allIncorrectQuestions.push({
+            question: answer.question,
+            correctAnswer: answer.correctAnswer,
+            explanation: answer.explanation,
+            attemptDate: attempt.createdAt,
+          });
+
+          // Simple keyword extraction from question for topic grouping
+          const keywords = answer.question
+            .toLowerCase()
+            .replace(/[^\w\s]/g, "")
+            .split(/\s+/)
+            .filter((w) => w.length > 3);
+
+          keywords.forEach((kw) => {
+            if (!topicPerformance[kw]) {
+              topicPerformance[kw] = { correct: 0, incorrect: 0 };
+            }
+            topicPerformance[kw].incorrect++;
+          });
+        } else {
+          const keywords = answer.question
+            .toLowerCase()
+            .replace(/[^\w\s]/g, "")
+            .split(/\s+/)
+            .filter((w) => w.length > 3);
+          keywords.forEach((kw) => {
+            if (!topicPerformance[kw]) {
+              topicPerformance[kw] = { correct: 0, incorrect: 0 };
+            }
+            topicPerformance[kw].correct++;
+          });
+        }
+      });
+    });
+
+    // Find weak topics (high incorrect ratio, min 2 occurrences)
+    const weakTopics = Object.entries(topicPerformance)
+      .filter(([_, stats]) => stats.incorrect >= 2 && stats.incorrect > stats.correct)
+      .sort((a, b) => b[1].incorrect - a[1].incorrect)
+      .slice(0, 5)
+      .map(([topic]) => topic);
+
+    // Generate recommendations
+    const recommendations = [];
+
+    if (weakTopics.length > 0) {
+      // 1. Re-read relevant source pages
+      recommendations.push({
+        type: "reread",
+        priority: "high",
+        title: "Re-read relevant sections",
+        description: `Focus on these topics: ${weakTopics.join(", ")}`,
+        action: { label: "Open Resource", route: `/resources/${id}` },
+        topics: weakTopics,
+      });
+
+      // 2. Review related flashcards
+      const flashcards = await GeneratedContent.findOne({
+        userId,
+        resourceId: id,
+        type: "flashcards",
+      }).sort({ createdAt: -1 });
+
+      if (flashcards) {
+        // Filter cards related to weak topics
+        const relevantCards = flashcards.content.cards?.filter((card) =>
+          weakTopics.some((topic) =>
+            card.front.toLowerCase().includes(topic) || card.back.toLowerCase().includes(topic)
+          )
+        );
+
+        if (relevantCards?.length > 0) {
+          recommendations.push({
+            type: "flashcards",
+            priority: "high",
+            title: "Review weak-area flashcards",
+            description: `${relevantCards.length} cards match your weak topics`,
+            action: { label: "Review Flashcards", route: `/resources/${id}?tab=flashcards` },
+            count: relevantCards.length,
+            topics: weakTopics,
+          });
+        }
+      }
+
+      // 3. Generate a new quiz on weak topics
+      recommendations.push({
+        type: "quiz",
+        priority: "medium",
+        title: "Generate targeted quiz",
+        description: `Create a quiz focusing on: ${weakTopics.slice(0, 3).join(", ")}`,
+        action: { label: "Generate Quiz", route: `/resources/${id}?tab=quiz&topics=${weakTopics.slice(0, 3).join(",")}` },
+        topics: weakTopics.slice(0, 3),
+      });
+
+      // 4. Listen to summary
+      const summary = await GeneratedContent.findOne({
+        userId,
+        resourceId: id,
+        type: "summary",
+      }).sort({ createdAt: -1 });
+
+      if (summary) {
+        recommendations.push({
+          type: "audio",
+          priority: "low",
+          title: "Listen to summary",
+          description: "Reinforce learning with audio review",
+          action: { label: "Play Summary", route: `/resources/${id}?tab=summary` },
+        });
+      }
+    } else {
+      // No strong weak topics - general recommendations
+      const latestAttempt = attempts[0];
+      if (latestAttempt.score < 70) {
+        recommendations.push({
+          type: "quiz",
+          priority: "medium",
+          title: "Retake quiz for better score",
+          description: `Your latest score: ${latestAttempt.score}%`,
+          action: { label: "Retake Quiz", route: `/resources/${id}?tab=quiz` },
+        });
+      }
+
+      recommendations.push({
+        type: "reread",
+        priority: "low",
+        title: "Review the material",
+        description: "Re-read the resource to reinforce knowledge",
+        action: { label: "Open Resource", route: `/resources/${id}` },
+      });
+    }
+
+    res.json({ success: true, recommendations, weakTopics });
+  } catch (err) {
+    next(err);
+  }
+}
