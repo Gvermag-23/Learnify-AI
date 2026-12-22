@@ -2,6 +2,7 @@ import { z } from "zod";
 import Resource from "../models/Resource.js";
 import GeneratedContent from "../models/GeneratedContent.js";
 import Quiz from "../models/Quiz.js";
+import QuizAttempt from "../models/QuizAttempt.js";
 import { aiService } from "../services/aiService.js";
 import { ApiError } from "../utils/ApiError.js";
 
@@ -180,6 +181,107 @@ export async function getQuiz(req, res, next) {
       throw new ApiError(404, "Quiz not found");
     }
     res.json({ success: true, quiz });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** POST /quizzes/:id/attempts */
+export async function submitQuizAttempt(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { answers, timeSpentSeconds } = req.body;
+    const userId = req.user.userId;
+
+    if (!Array.isArray(answers) || answers.length === 0) {
+      throw new ApiError(400, "Answers array is required");
+    }
+
+    const quiz = await Quiz.findOne({ _id: id, userId });
+    if (!quiz) {
+      throw new ApiError(404, "Quiz not found");
+    }
+
+    // Grade the attempt
+    let correctCount = 0;
+    const gradedAnswers = quiz.questions.map((q, idx) => {
+      const userAnswer = answers[idx]?.answer ?? "";
+      const isCorrect = userAnswer.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase();
+      if (isCorrect) correctCount++;
+      return {
+        questionIndex: idx,
+        question: q.question,
+        userAnswer,
+        correctAnswer: q.correctAnswer,
+        isCorrect,
+        explanation: q.explanation || "",
+      };
+    });
+
+    const score = Math.round((correctCount / quiz.questions.length) * 100);
+
+    const attempt = await QuizAttempt.create({
+      userId,
+      quizId: quiz._id,
+      resourceId: quiz.resourceId,
+      answers: gradedAnswers,
+      score,
+      totalQuestions: quiz.questions.length,
+      correctCount,
+      timeSpentSeconds: timeSpentSeconds || 0,
+    });
+
+    res.status(201).json({
+      success: true,
+      attempt: {
+        _id: attempt._id,
+        score: attempt.score,
+        totalQuestions: attempt.totalQuestions,
+        correctCount: attempt.correctCount,
+        answers: attempt.answers,
+        timeSpentSeconds: attempt.timeSpentSeconds,
+        completedAt: attempt.completedAt,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** GET /quizzes/:id/attempts */
+export async function listQuizAttempts(req, res, next) {
+  try {
+    const { id } = req.params;
+    const userId = req.user.userId;
+
+    const quiz = await Quiz.findOne({ _id: id, userId });
+    if (!quiz) {
+      throw new ApiError(404, "Quiz not found");
+    }
+
+    const attempts = await QuizAttempt.find({ userId, quizId: id })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .select("-answers"); // Exclude full answers for list view
+
+    res.json({ success: true, attempts });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** GET /quizzes/attempts/:attemptId */
+export async function getQuizAttempt(req, res, next) {
+  try {
+    const { attemptId } = req.params;
+    const userId = req.user.userId;
+
+    const attempt = await QuizAttempt.findOne({ _id: attemptId, userId });
+    if (!attempt) {
+      throw new ApiError(404, "Quiz attempt not found");
+    }
+
+    res.json({ success: true, attempt });
   } catch (err) {
     next(err);
   }

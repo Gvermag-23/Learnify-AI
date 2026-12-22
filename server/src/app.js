@@ -12,6 +12,8 @@ import uploadRouter from "./routes/upload.routes.js";
 import internalRouter from "./routes/internal.routes.js";
 import aiRouter from "./routes/ai.routes.js";
 import quizRouter from "./routes/quiz.routes.js";
+import chatRouter from "./routes/chat.routes.js";
+import conversationRouter from "./routes/conversation.routes.js";
 import { notFound, errorHandler } from "./middleware/error.js";
 
 const app = express();
@@ -39,7 +41,7 @@ const apiLimiter = rateLimit({
 
 // API routes
 app.use("/api/v1/health", healthRouter);
-app.use(["/api/v1/auth", "/api/v1/resources/upload", "/api/v1/ai"], apiLimiter);
+app.use(["/api/v1/auth", "/api/v1/resources/upload", "/api/v1/ai", "/api/v1/chat"], apiLimiter);
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/folders", folderRouter);
 app.use("/api/v1/resources", resourceRouter);
@@ -47,6 +49,8 @@ app.use("/api/v1/resources/upload", uploadRouter);
 app.use("/api/v1/internal", internalRouter);
 app.use("/api/v1/ai", aiRouter);
 app.use("/api/v1/quizzes", quizRouter);
+app.use("/api/v1/chat", chatRouter);
+app.use("/api/v1/conversations", conversationRouter);
 
 // 404 + central error handling (must be last)
 app.use(notFound);

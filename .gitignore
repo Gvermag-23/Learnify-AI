@@ -26,6 +26,7 @@ npm-debug.log*
 
 # Uploads / local storage
 uploads/
+.qdrant_data/
 
 # OS files
 .DS_Store

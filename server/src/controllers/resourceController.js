@@ -2,6 +2,7 @@ import { Readable } from "stream";
 import Resource from "../models/Resource.js";
 import Folder from "../models/Folder.js";
 import { getPrivateDownloadUrl } from "../services/uploadService.js";
+import { ragService } from "../services/ragService.js";
 import { ApiError } from "../utils/ApiError.js";
 
 /** GET /resources */
@@ -71,6 +72,11 @@ export async function createTextResource(req, res, next) {
       extractedTextStatus: "completed",
       extractedText: content,
     });
+
+    // Index pasted text asynchronously so it is searchable by the AI tutor.
+    ragService
+      .indexResource({ userId, resourceId: resource._id.toString(), title, text: content })
+      .catch((err) => console.error("⚠️  Text indexing failed:", err.message));
 
     res.status(201).json({
       success: true,
@@ -189,6 +195,10 @@ export async function deleteResource(req, res, next) {
     if (!resource) {
       throw new ApiError(404, "Resource not found");
     }
+
+    ragService
+      .deleteResource(userId, id)
+      .catch((err) => console.error("⚠️  Vector cleanup failed:", err.message));
 
     res.json({
       success: true,

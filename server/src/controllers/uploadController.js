@@ -63,6 +63,8 @@ export async function uploadResource(req, res, next) {
       },
       body: JSON.stringify({
         resourceId: resource._id.toString(),
+        userId,
+        title: resource.title,
         fileUrl: getPrivateDownloadUrl(uploadResult.public_id),
         type,
       }),

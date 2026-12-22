@@ -2,6 +2,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import api from "../api/axios"
 import StudyTools from "../features/ai/StudyTools"
+import TTSControls from "../components/common/TTSControls"
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1"
 
@@ -94,7 +95,10 @@ export default function ResourceDetailPage() {
         </div>
 
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <h2 className="font-semibold mb-3">Extracted text</h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold">Extracted text</h2>
+            {resource.extractedText && <TTSControls text={resource.extractedText} compact />}
+          </div>
           {resource.extractedText ? (
             <pre className="whitespace-pre-wrap text-sm text-gray-700 font-sans max-h-[600px] overflow-y-auto">
               {resource.extractedText}

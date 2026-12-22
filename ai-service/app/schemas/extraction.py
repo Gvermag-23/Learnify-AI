@@ -15,6 +15,8 @@ class ExtractionResult(BaseModel):
 
 class ProcessRequest(BaseModel):
     resourceId: str
+    userId: str = ""
+    title: str = ""
     fileUrl: str
     type: str
 

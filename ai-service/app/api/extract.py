@@ -9,6 +9,7 @@ from app.extractors.pdf import extract_pdf
 from app.schemas.extraction import ExtractionResult, ProcessRequest, ProcessResponse
 from app.core.config import SERVER_URL, AI_SERVICE_SECRET
 from app.core.security import require_service_secret
+from app.services.indexing import index_pages
 
 router = APIRouter()
 
@@ -81,10 +82,21 @@ def process_resource(request: ProcessRequest):
                 result = extract_pdf(tmp_path)
                 extracted_text = result["text"]
                 page_count = result["pageCount"]
+                pages = result["pages"]
             else:
                 with open(tmp_path, "r", encoding="utf-8", errors="replace") as f:
                     extracted_text = f.read()
                 page_count = 1
+                pages = [{"pageNumber": 1, "text": extracted_text}]
+
+            # Index page-anchored chunks for RAG tutor chat.
+            if request.userId:
+                index_pages(
+                    user_id=request.userId,
+                    resource_id=request.resourceId,
+                    title=request.title,
+                    pages=pages,
+                )
 
             report_status(
                 request.resourceId,
