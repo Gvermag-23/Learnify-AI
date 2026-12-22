@@ -1,21 +1,26 @@
 ﻿import { useState } from "react"
-import api from "../api/axios"
+import { useAuth } from "../features/auth/useAuth"
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: "", password: "" })
   const [msg, setMsg] = useState("")
+  const [error, setError] = useState("")
+  const { login } = useAuth()
 
   const handleChange = (e) =>
     setForm({ ...form, [e.target.name]: e.target.value })
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    setMsg("")
+    setError("")
     try {
-      const res = await api.post("/auth/login", form)
-      localStorage.setItem("token", res.data.token)
+      await login(form.email, form.password)
       window.location.href = "/dashboard"
     } catch (err) {
-      setMsg(err.response?.data?.message || "Login failed")
+      setError(
+        err.response?.data?.message || "Login failed. Try again."
+      )
     }
   }
 
@@ -46,7 +51,8 @@ export default function LoginPage() {
               required
             />
           </div>
-          {msg && <p className="text-sm text-red-600">{msg}</p>}
+          {msg && <p className="text-sm text-green-600">{msg}</p>}
+          {error && <p className="text-sm text-red-600">{error}</p>}
           <button
             type="submit"
             className="w-full py-3 bg-blue-600 text-white rounded hover:bg-blue-700"

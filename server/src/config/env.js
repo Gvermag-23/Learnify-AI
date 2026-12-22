@@ -6,12 +6,11 @@ const envSchema = z.object({
     .enum(["development", "production", "test"])
     .default("development"),
   PORT: z.coerce.number().default(5000),
-  // Optional during Phase 0 so the API can boot without a database.
-  // Made required for auth in Phase 1.
-  MONGODB_URI: z.string().optional(),
-  JWT_SECRET: z.string().optional(),
+  MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
+  JWT_SECRET: z.string().min(1, "JWT_SECRET is required"),
   CLIENT_URL: z.string().default("http://localhost:5173"),
   AI_SERVICE_URL: z.string().default("http://localhost:8000"),
+  AI_SERVICE_SECRET: z.string().default(""),
   STORAGE_PROVIDER: z.string().default("cloudinary"),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),

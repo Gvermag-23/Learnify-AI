@@ -13,7 +13,6 @@ export function notFound(req, res, next) {
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, next) {
   const statusCode = err.statusCode || 500;
-  const isOperational = err.isOperational === true;
 
   // Log unexpected errors server-side only.
   if (statusCode >= 500) {

@@ -1,20 +1,27 @@
 ﻿import { useState } from "react"
-import api from "../api/axios"
+import { useAuth } from "../features/auth/useAuth"
 
 export default function RegisterPage() {
   const [form, setForm] = useState({ name: "", email: "", password: "" })
   const [msg, setMsg] = useState("")
+  const [error, setError] = useState("")
+  const { register } = useAuth()
 
   const handleChange = (e) =>
     setForm({ ...form, [e.target.name]: e.target.value })
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    setMsg("")
+    setError("")
     try {
-      await api.post("/auth/register", form)
-      setMsg("Account created. Please log in.")
+      await register(form.name, form.email, form.password)
+      setMsg("Account created successfully!")
+      setTimeout(() => (window.location.href = "/login"), 1500)
     } catch (err) {
-      setMsg(err.response?.data?.message || "Registration failed")
+      setError(
+        err.response?.data?.message || "Registration failed. Try again."
+      )
     }
   }
 
@@ -55,10 +62,12 @@ export default function RegisterPage() {
               required
             />
           </div>
-          {msg && <p className="text-sm text-red-600">{msg}</p>}
+          {msg && <p className="text-sm text-green-600">{msg}</p>}
+          {error && <p className="text-sm text-red-600">{error}</p>}
           <button
             type="submit"
             className="w-full py-3 bg-blue-600 text-white rounded hover:bg-blue-700"
+            disabled={!!msg}
           >
             Register
           </button>
